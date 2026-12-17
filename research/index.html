@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>生命图谱 · 研究档案</title>
+<style>
+body{margin:0;background:#faf8f2;color:#30473d;font:16px system-ui}
+p{margin:24vh auto;max-width:24em;padding:20px}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#faf8f2}
+</style>
+<p role="status">正在打开研究档案…</p>
+<script type="module">
+const status=document.querySelector('p');
+async function openArchive(){
+  const fragment=location.hash.slice(1);
+  if(!/^[A-Za-z0-9_-]{43}$/.test(fragment)){
+    status.textContent='研究版需要单独的完整链接。';return;
+  }
+  if(!navigator.serviceWorker){
+    status.textContent='请在支持服务工作线程的浏览器中打开研究版。';return;
+  }
+  const bytes=Uint8Array.from(atob(fragment.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  const key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
+  const sw=navigator.serviceWorker;
+  const registration=await sw.register('./worker.js');
+  await sw.ready;
+  if(!sw.controller) await new Promise(resolve=>sw.addEventListener('controllerchange',resolve,{once:true}));
+  if(sw.controller.scriptURL!==new URL('worker.js',registration.scope).href) throw Error();
+  // The worker may restart at any time. Only the owner tab retains the key.
+  const sid=crypto.randomUUID();
+  sw.addEventListener('message',e=>{
+    if(e.source?.scriptURL===sw.controller.scriptURL && e.data===sid) e.ports[0].postMessage(key);
+  });
+  const frame=document.createElement('iframe');
+  frame.title='生命图谱研究版';
+  frame.allowFullscreen=true;
+  frame.src='./files/'+sid+'/docs/plan.html';
+  document.body.replaceChildren(frame);
+}
+window.addEventListener('hashchange',()=>location.reload());
+openArchive().catch(()=>status.textContent='无法打开研究版，请检查网络并在普通浏览器窗口重试。');
+</script>
+</html>
